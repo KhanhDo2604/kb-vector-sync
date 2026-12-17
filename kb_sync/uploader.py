@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import tiktoken
-from openai import OpenAI
+from openai import NotFoundError, OpenAI
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +45,14 @@ class VectorStoreUploader:
                 "chunk_overlap_tokens": chunk_overlap_tokens,
             },
         }
-        self.vector_store_id = vector_store_id or self._create_vector_store()
+        self.vector_store_id = vector_store_id or self._find_or_create_vector_store()
 
-    def _create_vector_store(self) -> str:
+    def _find_or_create_vector_store(self) -> str:
+        # reuse a store from an earlier run instead of creating a duplicate each time.
+        for store in self._client.vector_stores.list(limit=100):
+            if store.name == VECTOR_STORE_NAME:
+                logger.info("Reusing vector store %s; set VECTOR_STORE_ID to pin it", store.id)
+                return store.id
         store = self._client.vector_stores.create(name=VECTOR_STORE_NAME)
         logger.info("Created vector store %s; set VECTOR_STORE_ID to reuse it", store.id)
         return store.id
@@ -55,8 +60,14 @@ class VectorStoreUploader:
     def list_files(self) -> dict[int, RemoteFile]:
         """Return files already in the store, keyed by article id (read from file attributes)."""
         remote: dict[int, RemoteFile] = {}
-        # the SDK page object follows the cursor automatically when iterated.
-        for item in self._client.vector_stores.files.list(self.vector_store_id, limit=100):
+        try:
+            # the SDK page object follows the cursor automatically when iterated.
+            items = list(self._client.vector_stores.files.list(self.vector_store_id, limit=100))
+        except NotFoundError as exc:
+            raise RuntimeError(
+                f"Vector store {self.vector_store_id} not found; clear VECTOR_STORE_ID to find or create one"
+            ) from exc
+        for item in items:
             attributes = item.attributes or {}
             article_id = attributes.get("article_id")
             if article_id is None:

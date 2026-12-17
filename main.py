@@ -102,7 +102,9 @@ def run(settings: Settings) -> dict:
 def setup_logging() -> io.StringIO:
     """Log to stdout for the platform and to a buffer that is published as run.log."""
     buffer = io.StringIO()
-    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%dT%H:%M:%SZ")
+    # UTC everywhere, so log lines match finished_at in last_run.json wherever the job runs.
+    formatter.converter = time.gmtime
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     for handler in (logging.StreamHandler(sys.stdout), logging.StreamHandler(buffer)):
