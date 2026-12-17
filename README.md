@@ -1,6 +1,6 @@
 # kb-vector-sync
 
-A daily job that pulls help center articles from a Zendesk Help Center, converts them to clean Markdown, and keeps an OpenAI vector store in sync by uploading only what changed. A support assistant created in the OpenAI Playground answers questions from that vector store (RAG) and cites the source article.
+A daily job that pulls help center articles from a Zendesk Help Center, converts them to clean Markdown and keeps an OpenAI vector store in sync by uploading only what changed. A support assistant created in the OpenAI Playground answers questions from that vector store (RAG) and cites the source article.
 
 ```
 Zendesk API ─▶ scraper ─▶ converter ─▶ articles/*.md ─▶ delta (sha256) ─▶ OpenAI vector store ◀─ Playground assistant
@@ -25,7 +25,11 @@ docker run --rm -e API_KEY=sk-... kb-vector-sync main.py   # or --env-file .env
 pytest                                                # 21 offline tests
 ```
 
-The first run finds or creates a vector store named `kb-vector-sync` and logs its id; put it in `VECTOR_STORE_ID`. Every run ends with a line like:
+The first run finds or creates a vector store named `kb-vector-sync` and logs its id; put it in `VECTOR_STORE_ID`.
+
+> **First run vs. daily runs:** the first run against an empty store uploads and embeds all ~400 files, which takes 8-10 minutes even with 8 parallel uploads (`UPLOAD_WORKERS`). Later runs only upload what changed; with no changes a run takes about 40 seconds and embeds nothing.
+
+Every run ends with a line like:
 
 ```
 Summary: added=0 updated=0 skipped=399 removed=0 failed=0 files_embedded=0 chunks_embedded=0 store_files=399 store_chunks=1436
@@ -45,7 +49,7 @@ Static chunking, 800 tokens with 400 overlap. A typical article is ~1,260 tokens
 
 DigitalOcean App Platform scheduled job (spec in [`.do/app.yaml`](.do/app.yaml)): runs the Docker image at 03:00 Asia/Bangkok, redeploys on every push to `main`. Secrets are set in the DigitalOcean console.
 
-**Job logs (public):** https://gist.github.com/KhanhDo2604/87eda496687e8e1bf6ce35bbf9b724d3 — each run updates `last_run.json` and `run.log`; the gist's *Revisions* tab is the run history.
+**Job logs (public):** https://gist.github.com/KhanhDo2604/87eda496687e8e1bf6ce35bbf9b724d3 — each run updates `last_run.json` and `run.log`; the gist's _Revisions_ tab is the run history.
 
 ![Scheduled run on DigitalOcean App Platform: skipped=399, artifacts published](docs/do-job-run.png)
 
@@ -57,7 +61,9 @@ Playground → Chat, File search on with the `kb-vector-sync` store, web search 
 
 ## Known limitations and what I cut
 
-- Layout-only tables (text and images placed side by side) still convert into awkward tables; images without alt text are dropped.
-- Chunk counts are estimates; uploads of a new store take a minute or two; only the `en-us` locale is synced.
-- Two runs started at the same moment against an empty `VECTOR_STORE_ID` can still create two stores; pin the id in production.
+Spent about 8 hours. I prioritized clean Markdown, a reliable delta sync and a working scheduled job over a chat UI and alerting.
+
+- Layout-only tables (text and images placed side by side) still convert into awkward tables, for example the "MORE ON RS-232" block in [`48241081473043-operational-schedule-troubleshooting.md`](articles/48241081473043-operational-schedule-troubleshooting.md), which ends up with empty cells and a repeated heading. Images without alt text are dropped.
+- Chunk counts are estimates (the API does not report them); only the `en-us` locale is synced.
+- Two runs started at the same moment with an empty `VECTOR_STORE_ID` (for example `python main.py` locally while the Docker container is running) can each create their own store, because neither finds the other's store yet. This happened once during development. Pin `VECTOR_STORE_ID` in every environment.
 - Not built: a chat UI, alerting on failed runs, and a vector store per environment for testing.
