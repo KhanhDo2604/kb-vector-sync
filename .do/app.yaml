@@ -1,0 +1,30 @@
+# DigitalOcean App Platform spec: one scheduled job that runs the sync once a day.
+# Secret values are set in the DigitalOcean console, never in this file.
+name: kb-vector-sync
+region: sgp
+jobs:
+  - name: daily-sync
+    kind: SCHEDULED
+    schedule:
+      cron: "0 3 * * *"
+      time_zone: UTC
+    github:
+      repo: KhanhDo2604/kb-vector-sync
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    envs:
+      - key: OPENAI_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: VECTOR_STORE_ID
+        scope: RUN_TIME
+        value: vs_6b238227dc30819192cf7193ebfe623c
+      - key: GITHUB_TOKEN
+        scope: RUN_TIME
+        type: SECRET
+      - key: GIST_ID
+        scope: RUN_TIME
+        value: <gist-id>
