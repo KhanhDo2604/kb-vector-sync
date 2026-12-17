@@ -11,7 +11,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.sample .env        # set OPENAI_API_KEY
 python main.py             # scrape, convert, sync once, exit
-pytest                     # 21 offline tests
+pytest                     # 21 tests, no API keys or network calls to Zendesk/OpenAI
 docker build -t kb-vector-sync . && docker run --rm -e API_KEY=sk-... kb-vector-sync main.py
 ```
 
@@ -43,4 +43,5 @@ Spent about 8 hours, prioritizing clean Markdown, a reliable delta sync and a wo
 
 - Layout-only tables convert awkwardly and images without alt text are dropped ([example](docs/DESIGN.md#limitations-in-detail)); only `en-us` is synced.
 - Two runs started at once with an empty `VECTOR_STORE_ID` can create two stores; pin the id.
+- Retrieval quality is only spot-checked by hand: the sample question above and one out-of-scope question, which the assistant declined ([screenshot](docs/DESIGN.md#assistant-checks)). There is no automated evaluation set.
 - Not built: a chat UI, alerts on failed runs, a separate store for testing.

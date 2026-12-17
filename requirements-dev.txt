@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest==8.3.4
+# imported directly by tests to fake OpenAI errors; otherwise only a transitive dependency of openai
+httpx2==2.18.1

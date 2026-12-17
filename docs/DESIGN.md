@@ -26,6 +26,16 @@ DigitalOcean App Platform scheduled job, spec in [`.do/app.yaml`](../.do/app.yam
 
 ![Scheduled run on DigitalOcean App Platform: skipped=399, artifacts published](do-job-run.png)
 
+The screenshot shows a schedule of `0 15 * * *` (15:00 Bangkok): the schedule was moved temporarily to trigger a run during testing instead of waiting for 03:00, then set back to `0 3 * * *`, the value in `.do/app.yaml`. The run itself is a real scheduled invocation ("Executed by App Platform"), and every later run appears as a new revision of the public gist.
+
+## Assistant checks
+
+Two manual checks in the Playground. "How do I add a YouTube video?" is answered from the YouTube article with its `Article URL:` (README screenshot). "What's the weather in Ho Chi Minh city today?" is outside the knowledge base: the assistant says the docs cannot provide a forecast and points to the Weather app article instead of answering from general knowledge.
+
+![Assistant declining an out-of-scope weather question and citing the Weather app article](playground-out-of-scope.png)
+
+These are spot checks, not an evaluation set: no test measures how often the right article is retrieved or how consistently out-of-scope questions are declined.
+
 ## Limitations in detail
 
 - Layout-only tables (text and images placed side by side) still convert into awkward tables, for example the "MORE ON RS-232" block in [`48241081473043-operational-schedule-troubleshooting.md`](../articles/48241081473043-operational-schedule-troubleshooting.md), which ends up with empty cells and a repeated heading. Telling layout tables from data tables needs guesswork and affects about 15 of 508 tables.
