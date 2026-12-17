@@ -7,7 +7,7 @@ jobs:
     kind: SCHEDULED
     schedule:
       cron: "0 3 * * *"
-      time_zone: UTC
+      time_zone: Asia/Bangkok
     github:
       repo: KhanhDo2604/kb-vector-sync
       branch: main
