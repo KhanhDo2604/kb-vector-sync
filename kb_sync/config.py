@@ -21,6 +21,7 @@ class Settings:
     output_dir: Path
     chunk_size_tokens: int
     chunk_overlap_tokens: int
+    upload_workers: int
 
 
 def _int_env(name: str, default: int) -> int:
@@ -51,4 +52,5 @@ def load_settings() -> Settings:
         output_dir=Path(os.getenv("OUTPUT_DIR", "articles")),
         chunk_size_tokens=_int_env("CHUNK_SIZE_TOKENS", 800),
         chunk_overlap_tokens=_int_env("CHUNK_OVERLAP_TOKENS", 400),
+        upload_workers=max(1, _int_env("UPLOAD_WORKERS", 8)),
     )
