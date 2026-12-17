@@ -1,5 +1,6 @@
 """Daily job: scrape help center articles and sync the changes to the vector store."""
 
+import io
 import json
 import logging
 import sys
@@ -13,6 +14,7 @@ from openai import OpenAI
 from kb_sync.config import ConfigError, Settings, load_settings
 from kb_sync.converter import write_articles
 from kb_sync.delta import content_hash, plan_sync
+from kb_sync.report import publish_to_gist
 from kb_sync.scraper import fetch_articles
 from kb_sync.uploader import VectorStoreUploader, estimate_chunks
 
@@ -92,38 +94,77 @@ def run(settings: Settings) -> dict:
         "failed": len(failed),
         "files_embedded": counts["add"] + counts["update"],
         "chunks_embedded": chunks_embedded,
-        "chunks_in_store": sum(chunks_for(article_id) for article_id in texts),
+        "store_files": len(plan.skipped) + counts["add"] + counts["update"],
+        "store_chunks": sum(chunks_for(article_id) for article_id in texts),
     }
 
 
+def setup_logging() -> io.StringIO:
+    """Log to stdout for the platform and to a buffer that is published as run.log."""
+    buffer = io.StringIO()
+    formatter = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    for handler in (logging.StreamHandler(sys.stdout), logging.StreamHandler(buffer)):
+        handler.setFormatter(formatter)
+        root.addHandler(handler)
+    # one line per HTTP request drowns out the job's own messages.
+    for noisy in ("httpx", "httpx2", "openai"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    return buffer
+
+
+def publish_artifacts(settings: Settings | None, summary: dict, log_buffer: io.StringIO) -> None:
+    if not settings or not (settings.github_token and settings.gist_id):
+        logger.info("GITHUB_TOKEN or GIST_ID not set; skipping artifact upload")
+        return
+    try:
+        url = publish_to_gist(
+            settings.github_token,
+            settings.gist_id,
+            {"last_run.json": json.dumps(summary, indent=2) + "\n", "run.log": log_buffer.getvalue()},
+        )
+        logger.info("Published run artifacts to %s", url)
+    except Exception:
+        # the sync itself succeeded or failed already; a reporting problem should not change that.
+        logger.exception("Failed to publish run artifacts")
+
+
 def main() -> int:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        stream=sys.stdout,
-    )
+    log_buffer = setup_logging()
+    settings: Settings | None = None
     try:
         settings = load_settings()
         summary = run(settings)
+        summary["status"] = "failed" if summary["failed"] else "success"
     except ConfigError as exc:
         logger.error("Configuration error: %s", exc)
         return 1
-    except Exception:
+    except Exception as exc:
         logger.exception("Sync run failed")
-        return 1
+        summary = {
+            "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "status": "error",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    else:
+        logger.info(
+            "Summary: added=%d updated=%d skipped=%d removed=%d failed=%d "
+            "files_embedded=%d chunks_embedded=%d store_files=%d store_chunks=%d",
+            summary["added"],
+            summary["updated"],
+            summary["skipped"],
+            summary["removed"],
+            summary["failed"],
+            summary["files_embedded"],
+            summary["chunks_embedded"],
+            summary["store_files"],
+            summary["store_chunks"],
+        )
 
     LAST_RUN_PATH.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    logger.info(
-        "Summary: added=%d updated=%d skipped=%d removed=%d failed=%d files_embedded=%d chunks_embedded=%d",
-        summary["added"],
-        summary["updated"],
-        summary["skipped"],
-        summary["removed"],
-        summary["failed"],
-        summary["files_embedded"],
-        summary["chunks_embedded"],
-    )
-    return 1 if summary["failed"] else 0
+    publish_artifacts(settings, summary, log_buffer)
+    return 0 if summary["status"] == "success" else 1
 
 
 if __name__ == "__main__":

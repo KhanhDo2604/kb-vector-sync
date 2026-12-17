@@ -22,6 +22,8 @@ class Settings:
     chunk_size_tokens: int
     chunk_overlap_tokens: int
     upload_workers: int
+    github_token: str | None
+    gist_id: str | None
 
 
 def _int_env(name: str, default: int) -> int:
@@ -53,4 +55,6 @@ def load_settings() -> Settings:
         chunk_size_tokens=_int_env("CHUNK_SIZE_TOKENS", 800),
         chunk_overlap_tokens=_int_env("CHUNK_OVERLAP_TOKENS", 400),
         upload_workers=max(1, _int_env("UPLOAD_WORKERS", 8)),
+        github_token=os.getenv("GITHUB_TOKEN") or None,
+        gist_id=os.getenv("GIST_ID") or None,
     )
